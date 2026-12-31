@@ -880,6 +880,79 @@ def create_app():
             "method": method,
             "position": position
         }), 201
+    # Return JSON instead of Flask's HTML page when a request is too large
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        return jsonify({"error": "file exceeds maximum allowed size of 50 MB"}), 413
+
+    # POST /api/identify-document/<document_id>
+    @app.post("/api/identify-document/<int:document_id>")
+    @require_auth
+    def identify_document(document_id: int):
+        # 1. The document must exist and belong to the caller
+        try:
+            with get_engine().connect() as conn:
+                doc = conn.execute(
+                    text("SELECT id FROM Documents WHERE id = :id AND ownerid = :uid"),
+                    {"id": document_id, "uid": int(g.user["id"])},
+                ).first()
+        except Exception:
+            return jsonify({"error": "database error"}), 503
+        if not doc:
+            return jsonify({"error": "document not found"}), 404
+
+        # 2. Validate the uploaded file
+        file = request.files.get("file")
+        if not file:
+            return jsonify({"error": "file is required (multipart/form-data)"}), 400
+        if not validation.is_valid_pdf_size(file.stream):
+            return jsonify({"error": "file exceeds maximum allowed size of 50 MB"}), 413
+        if not validation.is_pdf_file(file.stream):
+            return jsonify({"error": "file is not a valid PDF"}), 400
+
+        # 3. Validate the parameters
+        # "position" is optional and, as in read-watermark, not needed for reading
+        method = request.form.get("method")
+        key = request.form.get("key")
+        if not method or not key:
+            return jsonify({"error": "method and key are required"}), 400
+        if method not in WMUtils.METHODS:
+            return jsonify({"error": "unknown watermarking method"}), 405
+
+        # 4. Read the watermark from memory; nothing is saved to storage
+        try:
+            secret = WMUtils.read_watermark(method=method, pdf=file.read(), key=key)
+        except Exception:
+            return jsonify({"error": "could not read a watermark from this file"}), 400
+
+        # 5. Find every version with the same document, method and secret
+        try:
+            with get_engine().connect() as conn:
+                rows = conn.execute(
+                    text("""
+                        SELECT id, intended_for, secret
+                        FROM Versions
+                        WHERE documentid = :id AND method = :method
+                        ORDER BY id
+                    """),
+                    {"id": document_id, "method": method},
+                ).all()
+        except Exception:
+            return jsonify({"error": "database error"}), 503
+
+        # Exact comparison: SQL "=" may ignore upper/lower case
+        matches = [
+            {"versionid": int(r.id), "intended_for": r.intended_for}
+            for r in rows
+            if r.secret == secret
+        ]
+        return jsonify({
+            "documentid": document_id,
+            "method": method,
+            "secret": secret,
+            "matches": matches,
+        }), 200
+
   
     # POST /api/rmap-get-link
     @app.post("/api/rmap-get-link")
