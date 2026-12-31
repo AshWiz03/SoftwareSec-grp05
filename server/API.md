@@ -26,6 +26,7 @@
 - [read-watermark](#read-watermark)
   - **POST** `/api/read-watermark/<int:document_id>`
   - **POST** `/api/read-watermark`
+- [identify-document](#identify-document) — **POST** `/api/identify-document/<document_id>`
 - [upload-document](#upload-document) — **POST** `/api/upload-document`
 - [rmap-initiate](#rmap-initiate) — **POST** `/api/rmap-initiate`
 - [rmap-get-link](#rmap-get-link) — **POST** `/api/rmap-get-link`
@@ -304,7 +305,7 @@ _None_
  * The endpoint MUST return all methods in `watermarking_utils.METHODS`.
  
    ## read-watermark
- 
+  
 **Description**  
 This endpoint reads information contain in a pdf document's watermark with the provided method.
  
@@ -347,6 +348,45 @@ This endpoint reads information contain in a pdf document's watermark with the p
 
 **Specification**
  * The endpoint MUST return the secret read in the document.
+
+
+## identify-document
+
+**Description**  
+This endpoint reads the watermark of an uploaded PDF and returns the versions of the given document that it matches.
+
+**Path**
+`POST /api/identify-document/<int:document_id>`
+
+**Parameters** (sent as `multipart/form-data`)
+ * `file`: the PDF to identify
+ * `method`: the watermarking method to read with (string)
+ * `key`: the key used when the watermark was created (string)
+ * `position`: optional (string)
+
+**Return** (status 200)
+```json
+{
+    "documentid": <int>,
+    "method": <string>,
+    "secret": <string>,
+    "matches": [
+        { "versionid": <int>, "intended_for": <string> }
+    ]
+}
+```
+`matches` is empty if no version matches.
+
+**Errors**  
+Any failure returns `{"error": <string>}` with a 4xx or 5xx status code. An unknown watermarking method returns 405.
+
+**Specification**
+ * The identify-document endpoint MUST reject requests without a valid authentication token with status 401.
+ * The endpoint MUST only identify documents owned by the authenticated user, and MUST return the same 404 response for a document that belongs to someone else as for one that does not exist.
+ * The endpoint MUST reject a file that is missing, empty or not a PDF with status 400, and a file above the maximum upload size with status 413, before trying to read a watermark.
+ * When the watermark cannot be read, because the PDF is broken or the key is wrong, the endpoint MUST return a JSON error with status 400 and MUST NOT crash.
+ * Error responses MUST NOT reveal exception text, file paths, database details or the submitted key.
+ * The endpoint MUST NOT store the uploaded file in the application's storage. 
 
 
    ## create-watermark
