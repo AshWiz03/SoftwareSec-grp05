@@ -26,6 +26,7 @@
 - [read-watermark](#read-watermark)
   - **POST** `/api/read-watermark/<int:document_id>`
   - **POST** `/api/read-watermark`
+- [identify-document](#identify-document) — **POST** `/api/identify-document/<document_id>`
 - [upload-document](#upload-document) — **POST** `/api/upload-document`
 - [rmap-initiate](#rmap-initiate) — **POST** `/api/rmap-initiate`
 - [rmap-get-link](#rmap-get-link) — **POST** `/api/rmap-get-link`
@@ -304,8 +305,7 @@ _None_
  * The endpoint MUST return all methods in `watermarking_utils.METHODS`.
  
    ## read-watermark
-   - [identify-document](#identify-document) — **POST** `/api/identify-document/<document_id>`
- 
+  
 **Description**  
 This endpoint reads information contain in a pdf document's watermark with the provided method.
  
